@@ -14,11 +14,10 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
-      # On désactive l'attente pour le test
-      # - name: Attente aléatoire (+/- 20 minutes)
+      # L'attente est désactivée pour le test
+      # - name: Attente aléatoire
       #   run: |
       #     DELAI=$((RANDOM % 1200))
-      #     echo "Attente de $DELAI secondes..."
       #     sleep $DELAI
 
       - name: Installer Python
