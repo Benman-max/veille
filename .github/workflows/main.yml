@@ -29,11 +29,4 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python veille.py
 
-      # Cette étape sauvegarde le fichier dernier_hash.txt pour éviter les faux positifs au prochain passage
-      - name: Sauvegarder l'empreinte
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add dernier_hash.txt
-          git diff --quiet && git diff --staged --quiet || git commit -m "Mise à jour de l'empreinte des offres"
-          git push
+    
