@@ -1,0 +1,39 @@
+name: Veille INS Cameroun
+
+on:
+  schedule:
+    # S'exécute tous les jours à 08:00, 14:00 et 20:00 UTC
+    - cron: '0 8,14,20 * * *'
+  workflow_dispatch: # Permet de le lancer manuellement pour tester
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v3
+        with:
+          persist-credentials: true # Garde les identifiants pour le commit
+
+      - name: Installer Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Lancer le script de veille
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python veille.py
+
+      # Cette étape sauvegarde le fichier dernier_hash.txt pour éviter les faux positifs au prochain passage
+      - name: Sauvegarder l'empreinte
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add dernier_hash.txt
+          git diff --quiet && git diff --staged --quiet || git commit -m "Mise à jour de l'empreinte des offres"
+          git push
