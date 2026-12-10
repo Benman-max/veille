@@ -2,27 +2,27 @@ name: Veille INS Cameroun
 
 on:
   schedule:
-    # Heures UTC (Cameroun = UTC+1)
-    # 02h, 05h, 08h, 10h, 12h, 15h, 17h, 20h, 23h au Cameroun
-    # = 01h, 04h, 07h, 09h, 11h, 14h, 16h, 19h, 22h UTC
     - cron: '0 1,4,7,9,11,14,16,19,22 * * *'
   workflow_dispatch:
 
 jobs:
   verifier:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Attente aléatoire (+/- 20 minutes)
-        run: |
-          DELAI=0 #$((RANDOM % 1200)) # 1200s = 20 minutes max au lieu de 40
-          echo "Attente de $DELAI secondes..."
-          sleep $DELAI
+      # On désactive l'attente pour le test
+      # - name: Attente aléatoire (+/- 20 minutes)
+      #   run: |
+      #     DELAI=$((RANDOM % 1200))
+      #     echo "Attente de $DELAI secondes..."
+      #     sleep $DELAI
 
       - name: Installer Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
@@ -37,11 +37,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python veille.py
 
-      # On garde la sauvegarde du suivi, mais on la rend plus robuste
       - name: Sauvegarder le fichier de suivi
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add suivi_offres.json
-          git commit -m "Mise à jour du suivi des offres" || echo "Aucun changement"
+          git commit -m "Mise à jour du suivi" || echo "Aucun changement"
           git push
