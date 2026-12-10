@@ -66,7 +66,7 @@ async def main():
             html_content = await page.content()
             taille_html = len(html_content)
             
-            # On récupère les titres ET les liens si possible (Amélioration)
+            # On récupère les titres
             elements = await page.locator(".card-title").all()
             offres_actuelles = []
             for el in elements:
@@ -102,20 +102,20 @@ async def main():
 
             # --- LOGIQUE DES MESSAGES ---
             
-            # 1. Alerte Nouvelles Offres (Séparée)
+            # 1. Alerte Nouvelles Offres
             if nouvelles_offres:
                 msg = "🚨 *NOUVELLE OFFRE DÉTECTÉE !*\n\n"
                 msg += "\n".join([f"• {o}" for o in nouvelles_offres])
                 envoyer_telegram(msg)
             
-            # 2. Rappels (Séparés)
+            # 2. Rappels
             if offres_rappels:
                 msg = "⏰ *RAPPEL : Offres toujours disponibles*\n\n"
                 msg += "\n".join([f"• {o}" for o in offres_rappels])
                 envoyer_telegram(msg)
                 
-            # 3. Rapport quotidien (Déclenché à 17h ou 21h)
-            if heure_actuelle True:
+            # 3. Rapport quotidien (CONDITION MODIFIÉE POUR LE TEST : if True)
+            if True: # <-- À REMETTRE À [17, 21] APRÈS LE TEST
                 rapport_sys = (
                     f"⚙️ *Rapport de monitoring*\n"
                     f"🕒 Heure : {maintenant.strftime('%H:%M:%S')}\n"
@@ -124,10 +124,10 @@ async def main():
                 )
                 
                 if offres_actuelles:
-                    msg = f"📊 *Rapport quotidien ({heure_actuelle}h)*\n"
+                    msg = f"📊 *Rapport quotidien*\n"
                     msg += f"Il y a {len(offres_actuelles)} offre(s) en ligne.\n"
                 else:
-                    msg = f"📊 *Rapport quotidien ({heure_actuelle}h)*\nAucune offre en ligne.\n"
+                    msg = f"📊 *Rapport quotidien*\nAucune offre en ligne.\n"
                 
                 msg += f"\n---\n{rapport_sys}"
                 envoyer_telegram(msg)
@@ -137,11 +137,10 @@ async def main():
                 json.dump(suivi, f, indent=4)
                 
     except Exception as e:
-        # NOUVEAU : Envoi d'une alerte en cas de plantage
         erreur_msg = f"🚨 *ALERTE : Le script a planté !*\n\nErreur : {str(e)}"
         envoyer_telegram(erreur_msg)
         print(traceback.format_exc())
-        raise e # Relance l'erreur pour que GitHub la voit
+        raise e
 
 if __name__ == "__main__":
     asyncio.run(main())
