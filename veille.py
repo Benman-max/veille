@@ -1,89 +1,63 @@
-import requests
-from bs4 import BeautifulSoup
+import os
 import urllib.request
 import urllib.parse
-import hashlib
-import os
-import sys
+import asyncio
+from playwright.async_api import async_playwright
 
-# ==========================================
-# CONFIGURATION
-# ==========================================
-URL = "https://candidate.ins-cameroun.cm/candidater/liste-offre"
-# Les identifiants seront cachés dans les secrets GitHub, 
-# on les récupère depuis les variables d'environnement
 TOKEN = os.environ.get('TELEGRAM_TOKEN')
 CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID')
+URL = "https://candidate.ins-cameroun.cm/candidater/liste-offre"
 
 def envoyer_telegram(message):
     if not TOKEN or not CHAT_ID:
-        print("Erreur : Token ou Chat ID manquant.")
+        print("❌ Erreur : Token ou Chat ID manquant dans les secrets GitHub.")
         return
-        
     texte = urllib.parse.quote(message)
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage?chat_id={CHAT_ID}&text={texte}&parse_mode=Markdown"
     try:
         urllib.request.urlopen(url)
-        print("✅ Notification Telegram envoyée !")
+        print("✅ Message Telegram envoyé avec succès.")
     except Exception as e:
-        print(f"❌ Erreur Telegram : {e}")
+        print(f"❌ Erreur Telegram: {e}")
 
-def verifier():
-    print("Connexion au site...")
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-    }
+async def main():
+    print("Démarrage du test de connexion...")
     
-    try:
-        r = requests.get(URL, headers=headers, timeout=30)
-        print(f"Code HTTP : {r.status_code} - Taille : {len(r.text)} octets")
+    # 1. On envoie un message de test immédiatement au début
+    envoyer_telegram("🤖 *Test de démarrage* : Le script GitHub Actions a bien démarré et tente de se connecter à Telegram.")
+    
+    async with async_playwright() as p:
+        browser = await p.chromium.launch()
+        page = await browser.new_page()
         
-        soup = BeautifulSoup(r.text, 'html.parser')
-        
-        # --- EXTRACTION DES OFFRES ---
-        # On cherche les cartes d'offres (basé sur l'inspection précédente)
-        offres = []
-        for titre in soup.find_all(class_='card-title'):
-            texte = titre.text.strip()
-            if texte:
-                offres.append(texte)
-                
-        # Si on ne trouve rien, on tente de trouver les liens
-        if not offres:
-            for lien in soup.find_all('a', href=True):
-                if '/candidater/detail' in lien['href']:
-                    offres.append(lien.text.strip())
+        print("Chargement de la page de l'INS...")
+        try:
+            await page.goto(URL, wait_until="networkidle", timeout=60000) 
+            await page.wait_for_timeout(5000) 
+            
+            # On sauvegarde le HTML pour analyse
+            html_content = await page.content()
+            with open("page_debug.html", "w", encoding="utf-8") as f:
+                f.write(html_content)
+            print("Code source sauvegardé dans page_debug.html")
 
-        if not offres:
-            print("⚠️ Aucune offre trouvée. Le site a peut-être changé de structure.")
-            return
+            titres = await page.locator(".card-title").all_inner_texts()
+            titres = [t.strip() for t in titres if t.strip()]
             
-        # On crée une empreinte unique basée sur les titres des offres
-        contenu_offres = "".join(offres)
-        nouveau_hash = hashlib.md5(contenu_offres.encode()).hexdigest()
-        
-        fichier_hash = "dernier_hash.txt"
-        ancien_hash = ""
-        
-        if os.path.exists(fichier_hash):
-            with open(fichier_hash, 'r') as f:
-                ancien_hash = f.read().strip()
+            if titres:
+                print(f"✅ {len(titres)} offres trouvées.")
+                message = f"✅ *Succès !* J'ai trouvé {len(titres)} offres.\n\nVoici la première :\n- {titres[0]}"
+                envoyer_telegram(message)
+            else:
+                print("❌ Aucune offre trouvée avec '.card-title'.")
+                envoyer_telegram("⚠️ *Résultat du test* : La page a été chargée, mais je n'ai trouvé aucune offre avec la classe `.card-title`.")
                 
-        if nouveau_hash != ancien_hash:
-            print("🔥 CHANGEMENT DÉTECTÉ dans les offres !")
-            with open(fichier_hash, 'w') as f:
-                f.write(nouveau_hash)
-                
-            message = "🚨 *Nouvelle offre sur le site de l'INS !*\n\n"
-            message += "Cliquez ici pour voir :\n"
-            message += f"[Liste des offres]({URL})"
-            envoyer_telegram(message)
-        else:
-            print("✅ Aucun changement dans les offres.")
+        except Exception as e:
+            print(f"Erreur lors du chargement : {e}")
+            envoyer_telegram(f"❌ *Erreur de chargement* : Le script n'a pas pu lire la page.\nDétail : {e}")
             
-    except Exception as e:
-        print(f"❌ Erreur : {e}")
-        sys.exit(1)
+        finally:
+            await browser.close()
 
 if __name__ == "__main__":
-    verifier()
+    asyncio.run(main())
