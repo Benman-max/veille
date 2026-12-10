@@ -17,7 +17,7 @@ jobs:
 
       - name: Attente aléatoire (+/- 20 minutes)
         run: |
-          DELAI=$((RANDOM % 1200)) # 1200s = 20 minutes max au lieu de 40
+          DELAI=0 #$((RANDOM % 1200)) # 1200s = 20 minutes max au lieu de 40
           echo "Attente de $DELAI secondes..."
           sleep $DELAI
 
