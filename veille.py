@@ -26,7 +26,6 @@ TRACK_FILE = Path(os.getenv("FICHIER_SUIVI", "suivi_offres.json"))
 TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Requêtes ciblées vers la recherche WordPress officielle de l'INS.
 SEARCH_TERMS = [
     "recrutement", "appel à candidatures", "emploi", "stage", "concours",
     "agent enquêteur", "agent recenseur", "cartographe", "consultant",
@@ -63,14 +62,12 @@ def category_for(title: str, body: str = "") -> str:
 def clean_url(url: str, base: str) -> str:
     absolute = urllib.parse.urljoin(base, url)
     parts = urllib.parse.urlsplit(absolute)
-    # Supprimer les paramètres de suivi sans toucher au chemin.
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     query = [(k, v) for k, v in query if not k.lower().startswith("utm_") and k.lower() not in {"fbclid", "gclid"}]
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), urllib.parse.urlencode(query), ""))
 
 
 def extract_deadline(text: str):
-    """Retourne une date ISO si une date limite explicite est trouvée."""
     t = normalize(text)
     patterns = [
         r"(?:date limite|au plus tard|deadline|clôture|cloture)[^\d]{0,45}(\d{1,2})[ /.-](\d{1,2})[ /.-](20\d{2})",
@@ -117,7 +114,6 @@ def load_tracking() -> dict:
         return {"version": 2, "offers": {}, "last_report_date": None}
     try:
         data = json.loads(TRACK_FILE.read_text(encoding="utf-8"))
-        # Migration du format précédent : {titre: {date_decouverte, ...}}
         if "offers" not in data:
             migrated = {}
             for title, old in data.items():
@@ -136,7 +132,6 @@ def load_tracking() -> dict:
         data.setdefault("last_report_date", None)
         return data
     except Exception as exc:
-        # Ne jamais écraser silencieusement un suivi illisible.
         raise RuntimeError(f"{TRACK_FILE} est illisible ou corrompu : {exc}") from exc
 
 
@@ -171,7 +166,6 @@ async def scrape_portal(browser) -> list[dict]:
     try:
         await page.goto(PORTAL_URL, wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_timeout(2500)
-        # Les cartes peuvent évoluer : on teste les titres connus puis les liens de détail.
         cards = page.locator(".card, .offre, .list-group-item, article")
         count = min(await cards.count(), 150)
         for i in range(count):
@@ -185,7 +179,6 @@ async def scrape_portal(browser) -> list[dict]:
             title = (await title_loc.inner_text()).strip() if await title_loc.count() else text.split("\n")[0]
             if title and len(title) > 4:
                 results.append(make_offer(title, href or PORTAL_URL, PORTAL_URL, text))
-        # Fallback si les cartes ne sont pas reconnues.
         if not results:
             titles = await page.locator(".card-title").all_inner_texts()
             for title in titles:
@@ -201,17 +194,36 @@ async def scrape_portal(browser) -> list[dict]:
 
 
 def wordpress_search(term: str) -> list[dict]:
-    query = urllib.parse.urlencode({"search": term, "per_page": 30})
+    # On demande les articles les plus récents (10 max)
+    query = urllib.parse.urlencode({"search": term, "per_page": 10, "orderby": "date", "order": "desc"})
     req = urllib.request.Request(f"{INS_SEARCH_API}?{query}", headers={"User-Agent": "Veille-INS-Cameroun/2.0"})
-    with urllib.request.urlopen(req, timeout=25) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+    
+    try:
+        with urllib.request.urlopen(req, timeout=25) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return []
+        
     offers = []
+    # Filtre : on ignore tout ce qui a plus de 7 jours
+    date_limite = datetime.now(TZ) - timedelta(days=7) 
+    
     for item in payload if isinstance(payload, list) else []:
+        date_str = item.get("date", "")
+        if date_str:
+            try:
+                date_pub = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+                if date_pub < date_limite:
+                    continue # Trop vieux, on passe
+            except ValueError:
+                pass
+                
         title = re.sub(r"<[^>]+>", "", item.get("title", "")).strip()
         url = item.get("url") or INS_HOME
         if not title:
             continue
         offers.append(make_offer(title, url, "Site officiel INS", title))
+        
     return offers
 
 
@@ -220,7 +232,6 @@ def collect_official_posts() -> list[dict]:
     for term in SEARCH_TERMS:
         try:
             for offer in wordpress_search(term):
-                # N'accepter que des URL du domaine officiel INS.
                 if urllib.parse.urlsplit(offer["url"]).hostname not in {"ins-cameroun.cm", "www.ins-cameroun.cm"}:
                     continue
                 found[offer["key"]] = offer
@@ -230,8 +241,6 @@ def collect_official_posts() -> list[dict]:
 
 
 def fetch_details(offers: list[dict]) -> list[dict]:
-    """Complète l'extrait et la date limite sur les pages officielles d'opportunité."""
-    # Les détails sont récupérés avec urllib : léger et moins fragile que le navigateur.
     for offer in offers:
         url = offer["url"]
         if url == PORTAL_URL or urllib.parse.urlsplit(url).hostname not in {"ins-cameroun.cm", "www.ins-cameroun.cm", "candidate.ins-cameroun.cm"}:
@@ -281,21 +290,17 @@ def reminder_due(record: dict, now: datetime) -> str | None:
             if days_left < 0:
                 record["status"] = "expired"
                 return None
-            # Un seul rappel à chaque seuil (7, 3, 1 et 0 jour).
             for stage, threshold in enumerate((7, 3, 1, 0), start=1):
                 if days_left <= threshold and int(record.get("reminder_stage", 0)) < stage:
                     record["reminder_stage"] = stage
                     return f"Rappel : échéance dans {days_left} jour(s)"
             return None
-    # Sans date limite vérifiable : au maximum 3 rappels, espacés de 72 h,
-    # uniquement pendant les 9 premiers jours après découverte.
     try:
         first = datetime.fromisoformat(record["first_seen"])
         last = datetime.fromisoformat(record["last_reminder"]) if record.get("last_reminder") else first
     except Exception:
         return None
-    #if now - first <= timedelta(days=9) and int(record.get("reminders_sent", 0)) < 3 and now - last >= timedelta(hours=72):
-    if True:
+    if now - first <= timedelta(days=9) and int(record.get("reminders_sent", 0)) < 3 and now - last >= timedelta(hours=72):
         return "Rappel : opportunité toujours publiée (date limite non précisée)"
     return None
 
@@ -350,7 +355,6 @@ def main():
             if old.get("status") == "expired" and (not old.get("deadline") or old["deadline"] >= now.date().isoformat()):
                 old["status"] = "active"
 
-    # Alertes distinctes : une nouvelle annonce ne masque jamais un rappel.
     for item in tracking["offers"].values():
         if item.get("new_alert_pending"):
             if telegram_send(offer_message(item, "🚨 <b>NOUVELLE OPPORTUNITÉ INS</b>")):
@@ -370,7 +374,7 @@ def main():
             else:
                 record["reminder_stage"] = previous_stage
 
-    # Rapports programmés : le workflow déclenche les heures 17h et 21h locales.
+    # --- LES RAPPORTS SONT ENVOYÉS UNIQUEMENT À 17H ET 21H ---
     if now.hour in (17, 21) and tracking.get("last_report_date") != f"{now.date().isoformat()}-{now.hour}":
         active = [x for x in tracking["offers"].values() if x.get("status") == "active"]
         lines = [f"📊 <b>RAPPORT DE VEILLE INS — {now:%d/%m/%Y à %Hh}</b>", f"Opportunités actives suivies : <b>{len(active)}</b>", f"Nouvelles détectées à ce passage : {len(new_items)}", f"Annonces modifiées : {len(changed_items)}"]
