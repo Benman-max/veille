@@ -12,8 +12,6 @@ jobs:
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v3
-        with:
-          persist-credentials: true # Garde les identifiants pour le commit
 
       - name: Installer Python
         uses: actions/setup-python@v4
@@ -21,8 +19,9 @@ jobs:
           python-version: '3.10'
 
       - name: Installer les dépendances
-        run: pip install -r requirements.txt
-             playwright install --with-deps chromium
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
 
       - name: Lancer le script de veille
         env:
@@ -30,4 +29,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python veille.py
 
-    
+      # Cette étape permet de sauvegarder le code HTML pour qu'on puisse l'analyser
+      - name: Sauvegarder le fichier HTML pour analyse
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-html
+          path: page_debug.html
