@@ -2,9 +2,10 @@ name: Veille INS Cameroun
 
 on:
   schedule:
-    # S'exécute tous les jours à 08:00, 14:00 et 20:00 UTC
-    - cron: '0 8,14,20 * * *'
-  workflow_dispatch: # Permet de le lancer manuellement pour tester
+    # Heures UTC (Cameroun = UTC+1). 
+    # 5h, 8h, 10h, 12h, 15h, 17h, 20h, 23h, 2h au Cameroun = 4h, 7h, 9h, 11h, 14h, 16h, 19h, 22h, 1h UTC
+    - cron: '0 1,4,7,9,11,14,16,19,22 * * *'
+  workflow_dispatch: # Pour tester manuellement
 
 jobs:
   verifier:
@@ -12,6 +13,13 @@ jobs:
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v3
+
+      - name: Attente aléatoire (+/- 20 minutes)
+        run: |
+          # Attend entre 0 et 2400 secondes (40 minutes)
+          DELAI=$((RANDOM % 2400))
+          echo "Attente aléatoire de $DELAI secondes..."
+          sleep $DELAI
 
       - name: Installer Python
         uses: actions/setup-python@v4
@@ -29,10 +37,11 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python veille.py
 
-      # Cette étape permet de sauvegarder le code HTML pour qu'on puisse l'analyser
-      - name: Sauvegarder le fichier HTML pour analyse
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: page-html
-          path: page_debug.html
+      # --- SAUVEGARDE DU SUIVI POUR LES RAPPELS ---
+      - name: Sauvegarder le fichier de suivi
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add suivi_offres.json
+          git commit -m "Mise à jour du suivi des offres" || echo "Aucun changement"
+          git push
