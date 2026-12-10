@@ -2,6 +2,9 @@ name: Veille INS Cameroun
 
 on:
   schedule:
+    # Heures UTC (Cameroun = UTC+1)
+    # 02h, 05h, 08h, 10h, 12h, 15h, 17h, 20h, 23h au Cameroun
+    # = 01h, 04h, 07h, 09h, 11h, 14h, 16h, 19h, 22h UTC
     - cron: '0 1,4,7,9,11,14,16,19,22 * * *'
   workflow_dispatch:
 
@@ -14,11 +17,11 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
-      # L'attente est désactivée pour le test
-      # - name: Attente aléatoire
-      #   run: |
-      #     DELAI=$((RANDOM % 1200))
-      #     sleep $DELAI
+      - name: Attente aléatoire (+/- 20 minutes)
+        run: |
+          DELAI=$((RANDOM % 1200))
+          echo "Attente de $DELAI secondes..."
+          sleep $DELAI
 
       - name: Installer Python
         uses: actions/setup-python@v5
