@@ -115,7 +115,7 @@ async def main():
                 envoyer_telegram(msg)
                 
             # 3. Rapport quotidien (Déclenché à 17h ou 21h)
-            if heure_actuelle in [17, 21]:
+            if heure_actuelle True:
                 rapport_sys = (
                     f"⚙️ *Rapport de monitoring*\n"
                     f"🕒 Heure : {maintenant.strftime('%H:%M:%S')}\n"
