@@ -194,8 +194,7 @@ async def scrape_portal(browser) -> list[dict]:
 
 
 def wordpress_search(term: str) -> list[dict]:
-    # On demande les articles les plus récents (10 max)
-    query = urllib.parse.urlencode({"search": term, "per_page": 10, "orderby": "date", "order": "desc"})
+    query = urllib.parse.urlencode({"search": term, "per_page": 15, "orderby": "date", "order": "desc"})
     req = urllib.request.Request(f"{INS_SEARCH_API}?{query}", headers={"User-Agent": "Veille-INS-Cameroun/2.0"})
     
     try:
@@ -205,23 +204,26 @@ def wordpress_search(term: str) -> list[dict]:
         return []
         
     offers = []
-    # Filtre : on ignore tout ce qui a plus de 7 jours
-    date_limite = datetime.now(TZ) - timedelta(days=7) 
+    
+    # --- FILTRE ANTI-BRUIT ---
+    # On ignore les titres qui contiennent ces mots (ce ne sont pas des offres)
+    mots_interdits = [
+        "rapport", "journée", "atelier", "gouvernance", "séminaire", 
+        "installation", "cérémonie", "évaluation", "analyse", "enquête", 
+        "dépliant", "en-tête", "direction", "hommage", "présentation"
+    ]
     
     for item in payload if isinstance(payload, list) else []:
-        date_str = item.get("date", "")
-        if date_str:
-            try:
-                date_pub = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
-                if date_pub < date_limite:
-                    continue # Trop vieux, on passe
-            except ValueError:
-                pass
-                
         title = re.sub(r"<[^>]+>", "", item.get("title", "")).strip()
         url = item.get("url") or INS_HOME
+        
         if not title:
             continue
+            
+        # Si le titre contient un mot interdit, on l'ignore
+        if any(mot in title.lower() for mot in mots_interdits):
+            continue
+            
         offers.append(make_offer(title, url, "Site officiel INS", title))
         
     return offers
