@@ -205,8 +205,7 @@ def wordpress_search(term: str) -> list[dict]:
         
     offers = []
     
-    # --- FILTRE ANTI-BRUIT ---
-    # On ignore les titres qui contiennent ces mots (ce ne sont pas des offres)
+    # Filtre anti-bruit : on ignore les actualités et vieux rapports
     mots_interdits = [
         "rapport", "journée", "atelier", "gouvernance", "séminaire", 
         "installation", "cérémonie", "évaluation", "analyse", "enquête", 
@@ -220,7 +219,6 @@ def wordpress_search(term: str) -> list[dict]:
         if not title:
             continue
             
-        # Si le titre contient un mot interdit, on l'ignore
         if any(mot in title.lower() for mot in mots_interdits):
             continue
             
@@ -376,7 +374,7 @@ def main():
             else:
                 record["reminder_stage"] = previous_stage
 
-    # --- LES RAPPORTS SONT ENVOYÉS UNIQUEMENT À 17H ET 21H ---
+    # --- RAPPORT QUOTIDIEN (17h et 21h) ---
     if now.hour in (17, 21) and tracking.get("last_report_date") != f"{now.date().isoformat()}-{now.hour}":
         active = [x for x in tracking["offers"].values() if x.get("status") == "active"]
         lines = [f"📊 <b>RAPPORT DE VEILLE INS — {now:%d/%m/%Y à %Hh}</b>", f"Opportunités actives suivies : <b>{len(active)}</b>", f"Nouvelles détectées à ce passage : {len(new_items)}", f"Annonces modifiées : {len(changed_items)}"]
