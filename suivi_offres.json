@@ -939,12 +939,12 @@
     }
   },
   "last_report_date": "2026-12-30-17",
-  "last_check": "2026-12-31T18:06:19.035885+01:00",
+  "last_check": "2027-01-01T01:10:17.572266+01:00",
   "last_check_stats": {
     "sources_official": 2,
-    "found_this_run": 51,
+    "found_this_run": 0,
     "new": 0,
-    "changed": 5,
+    "changed": 0,
     "reminders": 0,
     "errors": []
   }
